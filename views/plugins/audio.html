@@ -8,8 +8,10 @@ Change height and width for audio format..
 
 $('video').each(function(){
 
-    var src = $(this).attr('src')
-    if (src.match(/\.mp3$|\.m4a$/)){
+    // A lazy one ($vid lists) has no src yet, only data-src: without it, the
+    // first such video stopped this script with an error.
+    var src = $(this).attr('src') || $(this).attr('data-src') || ''
+    if (src.match(/\.(mp3|m4a|flac|wav|opus|aac)$/i)){
 
       $(this).css({'height':'50px','width':'400px'})
 

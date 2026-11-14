@@ -22,7 +22,9 @@
    in its author's, and an "li:not(...) ..." rule would match through the
    outer one. rs-title-hover: pointer on the title line. rs-has-copy: a copy
    exists, so its arrow stays in sight. */
-.reading-status-buttons .rs-offline:not(.rs-has-local):not(.rs-copying) {
+/* One :not() with a list weighs one class: the rs-title-hover rule below
+   must keep outranking this one. */
+.reading-status-buttons .rs-offline:not(.rs-has-local, .rs-copying, .rs-queued) {
     visibility: hidden;
 }
 .reading-status-buttons.rs-title-hover .rs-btn.rs-offline {   /* outranks the rule above */
@@ -43,6 +45,18 @@
 .reading-status-buttons.rs-has-copy .rs-btn:not(.rs-offline) {
     visibility: hidden;
 }
+/* Videos and songs: no bookmark before the arrow. Their title line's arrow
+   (rs-group) takes the whole group: grey while part of it is copied. */
+.reading-status-buttons.rs-media .rs-btn.rs-offline {
+    left: 4px;
+    top: -12px;         /* centred on the line: these titles sit lower than a book's */
+}
+.reading-status-buttons .rs-btn.rs-offline.rs-partial {
+    color: #999;
+}
+.reading-status-buttons .rs-offline.rs-queued svg {
+    opacity: 0.5;
+}
 li.rs-near-bullet .reading-status-buttons .rs-btn:not(.rs-offline),
 li.reading-status-reading .reading-status-buttons .rs-btn:not(.rs-offline) {
     visibility: visible;
@@ -53,16 +67,21 @@ li.reading-status-reading .reading-status-buttons .rs-btn:not(.rs-offline) {
 
 /*
 
-Offline copies of NAS books (server side: lib/offline.js).
+Offline copies of NAS books, videos and songs (server side: lib/offline.js).
 
 Each document's reading-status group gets a second button: the first click
 copies the file from the NAS to the laptop, the next one removes the copy.
 Copies are keyed by the URL path the viewers fetch, the same key the server
 files them under, so a copy answers the very link it was made from.
 
+Videos and songs ($vid lists, !fold folders) get the same arrow, and the
+title they sit under gets one for all of them at once: it copies those not
+copied yet, or, once all are, removes them all. The server copies one file
+at a time; those waiting are "queued".
+
 */
 
-window._offline_files = window._offline_files || {}     // key -> 'available' | 'copying'
+window._offline_files = window._offline_files || {}     // key -> 'available' | 'copying' | 'queued'
 
 // Inline, so they owe nothing to an icon font that a page may not load.
 // Styles rather than attributes: the page's own CSS styles every svg circle
@@ -86,11 +105,14 @@ function paint_offline_button($btn) {
     var state = window._offline_files[$btn.attr('data-offline-key')] || null
     $btn.toggleClass('rs-has-local', state === 'available')   // not rs-active: extract_folder.html strips that one from the whole group
     $btn.toggleClass('rs-copying', state === 'copying')
-    $btn.html(OFFLINE_ICONS[state || 'absent'])
+    $btn.toggleClass('rs-queued', state === 'queued')
+    $btn.html(OFFLINE_ICONS[state === 'queued' ? 'copying' : (state || 'absent')])
     $btn.attr('title', state === 'copying' ? 'Copie en cours…'
+                     : state === 'queued' ? 'En attente de copie… (cliquer pour annuler)'
                      : state === 'available' ? 'Disponible hors ligne (cliquer pour retirer la copie)'
                      : 'Garder une copie sur cet ordinateur, pour lire sans le NAS')
-    $btn.closest('.reading-status-buttons').toggleClass('rs-has-copy', state === 'available')
+    // in sight whenever something is there or under way, not only on hover
+    $btn.closest('.reading-status-buttons').toggleClass('rs-has-copy', !!state)
 }
 
 function build_offline_button(doc_path) {
@@ -102,6 +124,7 @@ function build_offline_button(doc_path) {
         e.stopPropagation()
         var state = window._offline_files[key]
         if (state === 'copying') return
+        if (state === 'queued') { socket.emit('offline_remove', '/' + key); return }
         if (state === 'available') {
             // notifications.html swaps window.confirm for its own dialog, which
             // answers with a Promise — truthy at once, whatever the reader picks.
@@ -118,9 +141,10 @@ function build_offline_button(doc_path) {
 }
 
 function refresh_offline_buttons(key) {
-    $('.rs-offline').filter(function() {
+    $('.rs-offline:not(.rs-group-offline)').filter(function() {
         return key === undefined || $(this).attr('data-offline-key') === key
     }).each(function() { paint_offline_button($(this)) })
+    $('.rs-group-offline').each(function() { paint_group_button($(this)) })
 }
 
 socket.on('offline_list', function(payload) {
@@ -136,7 +160,7 @@ socket.on('offline_list', function(payload) {
 socket.on('offline_updated', function(payload) {
     try {
         var data = JSON.parse(payload)
-        if (data.state === 'available' || data.state === 'copying') window._offline_files[data.path] = data.state
+        if (data.state === 'available' || data.state === 'copying' || data.state === 'queued') window._offline_files[data.path] = data.state
         else delete window._offline_files[data.path]
         if (data.state === 'error') {
             var msg = 'Copie hors ligne impossible : ' + data.message
@@ -147,6 +171,109 @@ socket.on('offline_updated', function(payload) {
     } catch (e) {
         console.error('offline_updated parse error', e)
     }
+})
+
+// ---------------------------------------------------------------- media
+
+// The videos and songs: a $vid list (lib/straptoc.js) or a !fold folder
+// (extract_folder.html), each file in an <li> whose title line is a
+// div.embed_video, its URL path on the container of its player.
+var OFFLINE_MEDIA = '.vid-lazy-container[data-video-path], .lazy-video-container[data-video-path]'
+
+// The arrow of one file, on its title line, after its [+].
+function add_media_button($container) {
+    // The file's own line: in a $vid list the player sits in a hidden <li>
+    // of its own, under the line.
+    var $li = $container.closest('li.vid-lazy-item, li.fold_video')
+    if (!$li.length) $li = $container.closest('li')
+    if (!$li.length || $li.data('offline-media')) return
+    var $btn = build_offline_button($container.attr('data-video-path'))
+    if (!$btn.length) return
+    $li.data('offline-media', true)
+    var $title = $li.children('.embed_video').first()
+    if (!$title.length) $title = $li
+    var $wrap = $('<span/>').addClass('reading-status-buttons rs-media').append($btn)
+    var $tog = $title.children('.tog_elem, .tog_elem_vid').first()
+    if ($tog.length) $tog.after($wrap); else $title.append($wrap)
+    paint_offline_button($btn)            // again: now in its group, which it shows
+}
+
+// The files of a group: the arrows of the <li> right under its list.
+function group_keys($ul) {
+    return $ul.children('li').find('.rs-offline:not(.rs-group-offline)').map(function() {
+        return $(this).attr('data-offline-key')
+    }).get()
+}
+
+function group_title($li) {
+    return $li.clone().children('ul, .reading-status-buttons').remove().end().text().trim()
+}
+
+function paint_group_button($btn) {
+    var keys = group_keys($btn.data('offline-ul'))
+    var n = keys.length, avail = 0, pending = 0
+    keys.forEach(function(k) {
+        var s = window._offline_files[k]
+        if (s === 'available') avail++
+        else if (s === 'copying' || s === 'queued') pending++
+    })
+    var state = pending ? 'copying' : (n && avail === n) ? 'available' : avail ? 'partial' : null
+    $btn.toggleClass('rs-copying', state === 'copying')
+    $btn.toggleClass('rs-has-local', state === 'available' || state === 'partial')
+    $btn.toggleClass('rs-partial', state === 'partial')
+    $btn.html(OFFLINE_ICONS[state === 'partial' ? 'available' : (state || 'absent')])
+    $btn.attr('title', state === 'copying' ? 'Copie en cours : ' + avail + ' sur ' + n
+                     : state === 'available' ? 'Les ' + n + ' fichiers sont disponibles hors ligne (cliquer pour retirer les copies)'
+                     : state === 'partial' ? avail + ' sur ' + n + ' disponibles hors ligne (cliquer pour copier le reste)'
+                     : 'Garder une copie des ' + n + ' fichiers sur cet ordinateur')
+    $btn.closest('.reading-status-buttons').toggleClass('rs-has-copy', !!state)
+}
+
+// The arrow on the title a list of files sits under: all of them at once.
+function add_group_button($ul) {
+    if ($ul.data('offline-group')) return
+    var $li = $ul.closest('li')
+    if (!$li.length) return
+    $ul.data('offline-group', true)
+    var $btn = $('<span/>').addClass('rs-btn rs-offline rs-group-offline').data('offline-ul', $ul)
+    $btn.on('click', function(e) {
+        e.stopPropagation()
+        e.preventDefault()
+        var keys = group_keys($ul)
+        if (!keys.length || keys.some(function(k) { return window._offline_files[k] === 'copying' })) return
+        var missing = keys.filter(function(k) { return window._offline_files[k] !== 'available'
+                                                        && window._offline_files[k] !== 'queued' })
+        if (missing.length) {
+            socket.emit('offline_add', missing.map(function(k) { return '/' + k }))
+            return
+        }
+        var name = group_title($li)
+        Promise.resolve(confirm('Retirer les copies locales des ' + keys.length + ' fichiers'
+                                + (name ? ' de « ' + name + ' »' : '') + ' ?')).then(function(ok) {
+            if (ok) socket.emit('offline_remove', keys.map(function(k) { return '/' + k }))
+        })
+    })
+    var $wrap = $('<span/>').addClass('reading-status-buttons rs-media rs-group').append($btn)
+    if ($ul.parent()[0] === $li[0]) $ul.before($wrap)
+    else $li.children('ul').first().before($wrap)
+    paint_group_button($btn)
+}
+
+function offline_media_scan() {
+    $(OFFLINE_MEDIA).each(function() { add_media_button($(this)) })
+    $('li.vid-lazy-item, li.fold_video').parent('ul').each(function() { add_group_button($(this)) })
+}
+
+// The lists are built after this script runs ($vid at page load, !fold
+// folders when their scan comes back, subfolders when opened): looked for
+// again whenever the page changes, a little after.
+var offline_scan_timer = null
+$(function() {
+    offline_media_scan()
+    new MutationObserver(function() {
+        clearTimeout(offline_scan_timer)
+        offline_scan_timer = setTimeout(offline_media_scan, 150)
+    }).observe(document.body, { childList: true, subtree: true })
 })
 
 // Mark the status group of the title line under the pointer with rs-title-hover.

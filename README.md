@@ -271,6 +271,15 @@ When viewing photos from a portfolio ([views/plugins/photos.html](views/plugins/
 - **Double-click**: Closes the photo (and exits one-by-one mode if active)
 - **Close All**: Menu option to close all open photos at once
 
+### Offline Copies of NAS Files
+
+Books, videos and songs served from the NAS can be copied to this computer, to read or play them without it (`lib/offline.js`, `views/plugins/offline.html`). The copy answers the same URL, so bookmarks and last pages follow.
+
+- On a file's title line, the arrow shown on hover copies it; a small black arrow then marks the copy, and a click removes it.
+- Videos and songs (`$vid` lists, `!fold` folders, now including mp3, m4a, flac, wav, opus, aac): the arrow on the title they sit under copies them all at once. It turns grey while only some are copied (a click copies the rest) and black once they all are (a click removes them all).
+- The server copies one file at a time; the others wait their turn ("queued", a click on one cancels it).
+- `STRAPTOC_NAS_AWAY=1` starts as if the NAS were gone, to check the copies before leaving.
+
 ### Global Search System
 The search functionality ([views/basics/search.html](views/basics/search.html), [lib/config.js](lib/config.js)) provides:
 - Server-side search across all markdown files
