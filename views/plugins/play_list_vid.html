@@ -435,22 +435,34 @@ function fill_play_list(elem_li, vid_id, numsel){
       var selection = $('<div/>')
 
       var vid_info = change_vid_name(vid_id)
+      // The title alone shrinks (ending with "..."): the icons after it keep
+      // their room, else a long title pushes the "-" out of sight.
+      var title = $('<span/>').addClass('vid_title')
+                              .text((numsel + 1) + '. ' + vid_info.name.toLowerCase())  // index + title
+                              .css({'flex': '0 1 auto',
+                                    'min-width': '0',
+                                    'overflow': 'hidden',
+                                    'text-overflow': 'ellipsis'})
+      icon_sound.css({'flex': 'none'})
       selection.addClass('elem_list_play_selected').attr('index', numsel)
                .attr('src', vid_id)
                .attr('id', 'sel_' + currid)
-               .text((numsel + 1) + '. ' + vid_info.name.toLowerCase())  // index + title
                .attr('title', vid_info.full_name)  // tooltip with full name
+               .append(title)
                .append(icon_sound.hide())
                .append($('<span/>').text(' - ')
                                    .hide()
                                    .addClass('remove_vid')
-                                   .css({'font-size':'20px'}))
-               .css({'font-size':'17px',
+                                   .css({'font-size':'20px',
+                                         'flex': 'none',
+                                         'white-space': 'pre',
+                                         'cursor': 'pointer'}))
+               .css({'display': 'flex',
+                     'align-items': 'center',
+                     'font-size':'17px',
                      'font-family': "apple_garamond",
                      'text-shadow':'none',
-                     'white-space': 'nowrap',
-                     'overflow': 'hidden',
-                     'text-overflow': 'ellipsis'})
+                     'white-space': 'nowrap'})
 
       get_playlist_items_parent().append(selection)     // add media title to the play list..
 
