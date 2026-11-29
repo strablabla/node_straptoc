@@ -21,7 +21,7 @@ socket.on('scroll_html', function(pos) {
 
  //------- Refresh
 
-var loc = window.location.href.split('//')[1].split('/')[1]
+var loc = decodeURIComponent(window.location.pathname.split('/')[1])
 
  socket.on('page_return_to_html', function(name) {  // reload  only a precise page..
        //alert(name)

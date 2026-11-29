@@ -309,7 +309,7 @@ $('a').each(function(){
 
 })
 
-var loc = window.location.href.split('//')[1].split('/')[1]
+var loc = decodeURIComponent(window.location.pathname.split('/')[1])
 dblclick_to_text(socket, $('.tag_a_to_text'), 0, dic_text_id[loc]) // add double click
 
 // ------------- colored tags..
