@@ -231,7 +231,7 @@ function add_elem_pages_toc(curr_page, name){
 
 }
 
-var curr_page = window.location.href.split('//')[1].split('/')[1] || '' // name of the current page
+var curr_page = decodeURIComponent(window.location.pathname.split('/')[1]) || '' // name of the current page
 
 if ( curr_page == '' ){ var tit_page = 'main' }
 else { var tit_page = curr_page }
