@@ -8,8 +8,9 @@ Agenda
 
 */
 
-selected_year = new Date().getFullYear().toString().slice(2)  // Get current year (2 digits)
-//selected_month = 4
+selected_full_year = new Date().getFullYear()                 // year shown (the arrows change it)
+selected_year = selected_full_year.toString().slice(2)        // the same, 2 digits
+var pan_day_key = null   // date of the day panel open: it stays right if the month shown changes
 
 function date_day(){
 
@@ -303,6 +304,8 @@ function fill_cell(i,j){
                     })
       curr_cell.text(index_cell)
       curr_cell.attr('id', 'cell_' + index_cell)
+               .addClass('agenda_cell')
+               .css('cursor', 'pointer')
 
       if ( index_cell == curr_day ){
           //curr_cell.css({ 'box-shadow': '0.2em 0.2em 0.7em' })
@@ -318,8 +321,8 @@ function fill_cell(i,j){
       curr_cell.click(function(e){
 
           e.stopPropagation();
-          var fullYear = new Date().getFullYear()
-          var dateKey = fullYear + '_' + selected_month + '_' + index_cell
+          var dateKey = selected_full_year + '_' + selected_month + '_' + index_cell
+          pan_day_key = dateKey
 
           $('#pan_day').empty()
           $('#pan_day').append(icon_close_pan_day)
@@ -370,9 +373,7 @@ $(document).on('click', '.delete-note-btn', function(e){
       e.stopPropagation() // Prevent triggering other click events
 
       var timestamp = $(this).attr('data-timestamp')
-      var fullYear = new Date().getFullYear()
-      var dayNum = $('#pan_day_title').text()
-      var dateKey = fullYear + '_' + selected_month + '_' + dayNum
+      var dateKey = pan_day_key
 
       console.log('Deleting note with timestamp:', timestamp, 'for date:', dateKey)
 
@@ -456,10 +457,8 @@ function displayNotesInPanel(notesJson){
 
       saveBtn.click(function(){
           var noteText = $('#new_note_textarea').val().trim()
-          if (noteText) {
-              var fullYear = new Date().getFullYear()
-              var dayNum = $('#pan_day_title').text()
-              var dateKey = fullYear + '_' + selected_month + '_' + dayNum
+          if (noteText && pan_day_key) {
+              var dateKey = pan_day_key
 
               var data = JSON.stringify({
                   dateKey: dateKey,
@@ -488,11 +487,8 @@ socket.on('day_notes', function(notesJson){
       displayNotesInPanel(notesJson)
       // Update the all agenda data and indicators
       var notes = JSON.parse(notesJson)
-      var fullYear = new Date().getFullYear()
-      var dayNum = $('#pan_day_title').text()
-      if (dayNum) {
-          var dateKey = fullYear + '_' + selected_month + '_' + dayNum
-          allAgendaData[dateKey] = notes
+      if (pan_day_key) {
+          allAgendaData[pan_day_key] = notes
           updateAlertIndicators()
       }
 })
@@ -531,9 +527,8 @@ function hasNotes(dateKey) {
 
 // Function to add dots to dates with alerts or notes
 function updateAlertIndicators() {
-      var fullYear = new Date().getFullYear()
       for (var i = 1; i <= 31; i++) {
-          var dateKey = fullYear + '_' + selected_month + '_' + i
+          var dateKey = selected_full_year + '_' + selected_month + '_' + i
           var cellId = '#cell_' + i
 
           // Remove existing dots first (to handle updates)
@@ -585,8 +580,20 @@ which changes from one month to the next.
 
 var weekday_names = ['Dim', 'Lun', 'Mar', 'Mer', 'Jeu', 'Ven', 'Sam']
 
-for (i=1; i < 8; i++){
-    var weekday = new Date(new Date().getFullYear(), selected_month - 1, i).getDay()
+function days_in_month(year, month){
+    return new Date(year, month, 0).getDate()   // day 0 of the next month: the last one of this month
+}
+
+// Builds the weekday names and the day cells of selected_month / selected_full_year,
+// replacing those of the month shown before.
+function render_month(){
+
+  $('#agenda_panel').find('.agenda_cell, .agenda_weekday').remove()
+  month_title.text(lmonths[selected_month - 1])
+  year_title.text(selected_full_year)
+
+  for (var i=1; i < 8; i++){
+    var weekday = new Date(selected_full_year, selected_month - 1, i).getDay()
     var weekday_head = $('<div/>').text(weekday_names[weekday])
                                   .addClass('agenda_weekday')
                                   .css({
@@ -601,21 +608,69 @@ for (i=1; i < 8; i++){
                                         'z-index': '4'
                                       })
     $('#agenda_panel').append(weekday_head)
-}
+  }
 
-//---------------------- Make day cells for a month..
+  //---- day cells
 
-for (i=1; i < 8; i++){
-
-    for (j=1; j < 6; j++){
-
-      if ( calc_index_cell(i,j) < dic_months[lmonths[selected_month-1]] +1 ){ //
-            curr_cell = fill_cell(i,j)
-            $('#agenda_panel').append(curr_cell)    // adding a day cell..
-
-          }
+  var n_days = days_in_month(selected_full_year, selected_month)
+  for (var i=1; i < 8; i++){
+    for (var j=1; j < 6; j++){
+      if ( calc_index_cell(i,j) <= n_days ){
+            $('#agenda_panel').append(fill_cell(i,j))    // adding a day cell..
+      }
     }
+  }
+
+  updateAlertIndicators()
+
 }
+
+// step: -1 previous month, +1 next month
+function change_month(step){
+    selected_month += step
+    if (selected_month < 1)  { selected_month = 12; selected_full_year -= 1 }
+    if (selected_month > 12) { selected_month = 1;  selected_full_year += 1 }
+    selected_year = selected_full_year.toString().slice(2)
+    render_month()
+}
+
+//---------------------- Arrows on each side of the month
+
+var css_month_arrow = {
+            'position': 'absolute',
+            'top': dic_css_month_title['top'],
+            'width': '30px',
+            'height': '30px',
+            'display': 'flex',
+            'align-items': 'center',
+            'justify-content': 'center',
+            'font-size': '24px',
+            'line-height': '1',
+            'color': '#8a6d3b',
+            'cursor': 'pointer',
+            'user-select': 'none',
+            'z-index': '4'
+        }
+
+var month_prev = $('<div/>').attr('id', 'agenda_month_prev').attr('title', 'Mois précédent')
+                            .html('&#8249;').css(css_month_arrow).css('left', '212px')
+var month_next = $('<div/>').attr('id', 'agenda_month_next').attr('title', 'Mois suivant')
+                            .html('&#8250;').css(css_month_arrow).css('left', '358px')
+month_prev.click(function(e){ e.stopPropagation(); change_month(-1) })
+month_next.click(function(e){ e.stopPropagation(); change_month(+1) })
+$('#agenda_panel').append(month_prev).append(month_next)
+
+// Click on the month: back to the current month
+month_title.css('cursor', 'pointer').attr('title', 'Revenir au mois courant')
+           .click(function(e){
+                e.stopPropagation()
+                selected_month = curr_month
+                selected_full_year = new Date().getFullYear()
+                selected_year = selected_full_year.toString().slice(2)
+                render_month()
+           })
+
+render_month()
 
 //----------------------------
 
