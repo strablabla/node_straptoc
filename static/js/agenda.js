@@ -6,6 +6,16 @@ Agenda
 
 var fs = require('fs')
 var yaml = require('js-yaml')
+var parseTimeFromNote = require('../../lib/reminders').parseTimeFromNote
+
+// A note that starts with a time (8:30, 8h, 8h30...) is an alert. Computed when
+// reading too, so that notes saved before a format was known are alerts as well.
+function mark_alerts(notes){
+    (notes || []).forEach(function(note){
+        if (note && parseTimeFromNote(note.text)) note.alert = true
+    })
+    return notes
+}
 
 exports.handle = function(socket){
 
@@ -18,6 +28,7 @@ exports.handle = function(socket){
             }
             try {
                 var agenda = yaml.load(data) || {}
+                Object.keys(agenda).forEach(function(k){ mark_alerts(agenda[k]) })
                 socket.emit('all_agenda_data', JSON.stringify(agenda))
             } catch(e) {
                 console.log('Error loading agenda:', e)
@@ -36,7 +47,7 @@ exports.handle = function(socket){
             }
             try {
                 var agenda = yaml.load(data) || {}
-                var notes = agenda[dateKey] || []
+                var notes = mark_alerts(agenda[dateKey] || [])
                 socket.emit('day_notes', JSON.stringify(notes))
             } catch(e) {
                 console.log('Error loading agenda:', e)
@@ -68,9 +79,8 @@ exports.handle = function(socket){
                 agenda[dateKey] = []
             }
 
-            // Check if text starts with a time (HH:MM or H:MM format)
-            var timePattern = /^\d{1,2}:\d{2}/
-            var isAlert = timePattern.test(noteText)
+            // Check if text starts with a time (8:30, 8h, 8H, 8h30, 8H30)
+            var isAlert = !!parseTimeFromNote(noteText)
 
             // Add new note with timestamp
             var timestamp = new Date().toISOString()

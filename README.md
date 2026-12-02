@@ -387,7 +387,7 @@ Conference in Paris
 - Post-it notifications appear at the top center of the page
 - Notifications are broadcast to all connected clients
 - Email sent separately for each upcoming event (if enabled)
-- Alert events (with time HH:MM format) get special pink styling
+- Alert events (starting with a time: 8:30, 8h, 8H, 8h30 or 8H30) get special pink styling
 - Regular events auto-dismiss after 5 minutes, alerts require manual close
 
 #### Troubleshooting

@@ -161,7 +161,9 @@ function showReminderPostit(reminder) {
         postit.append(timeDiv);
 
         // Show text without the time (since we're displaying it separately)
-        var textWithoutTime = reminder.text.replace(/^\d{1,2}:\d{2}\s*/, '');
+        // (reminder.time is the time as written at the start of the note: 8:30, 8h, 8h30...)
+        var textWithoutTime = reminder.text.indexOf(reminder.time) === 0
+            ? reminder.text.slice(reminder.time.length).trim() : reminder.text;
         if (textWithoutTime) {
             var textDiv = $('<div/>').addClass('reminder_text').text(textWithoutTime);
             postit.append(textDiv);
