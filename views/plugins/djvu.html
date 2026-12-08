@@ -10,19 +10,7 @@ function make_djvu(li, addr){
 
 }
 
-$('.§§').click(function(){
-
-  var ul = $(this).parent().parent().next()
-  var obj = ul.find('object')
-  var addr = obj.attr('data')
-  var li = ul.find('li')
-
-    if (addr.search(/\.djvu/) != -1){
-
-        make_djvu(li, addr)
-
-    }
-
-})
+// The [title §§](file.djvu) links are opened by window.openBookLink
+// (views/plugins/extract_folder.html), in the page or in a modal.
 
 </script>

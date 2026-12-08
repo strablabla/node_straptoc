@@ -54,6 +54,8 @@ function init_dblclick_handlers() {
         // pdf-links rendered dynamically (folder browsing, lazy embeds).
         $(document).off('dblclick.pdflink', '.pdf-link')
                    .on('dblclick.pdflink', '.pdf-link', function(e){
+            // inside the PDF open in the page: the double-click is the viewer's (annotations)
+            if ($(e.target).closest('.lazy-pdf-viewer').length) return
             e.preventDefault()
             e.stopPropagation()
             if (!text_blocked){

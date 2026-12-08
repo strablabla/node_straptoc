@@ -353,6 +353,8 @@ hidden_pages:
   - example1
 addr_saved: ../../../../../media/sdata/docs/strap_save_test/
 autosave_interval: 30
+# Books of the !fold lists (PDF, EPUB, DJVU, CBZ): 'modal' (over the page) or 'page' (under their title)
+book_viewer: modal
 reminders:
   email_enabled: false
   email_address: ''

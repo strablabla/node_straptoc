@@ -571,8 +571,8 @@ function attachPdfEpubClickHandlers() {
     $('.embed_pdf').each(function() {
         var $elem = $(this);
 
-        if ($elem.find('.lazy-epub-container, .lazy-djvu-container, .epubjs-viewer-wrap').length > 0) {
-            return;  // EPUB/DJVU row — handled by their own dedicated hooks
+        if ($elem.find('.lazy-epub-container, .lazy-djvu-container, .lazy-cbz-container, .lazy-pdf-container, .epubjs-viewer-wrap').length > 0) {
+            return;  // a row holding a viewer (in the page) — handled by the viewer's own hooks
         }
 
         if ($elem.css('position') === 'static') {

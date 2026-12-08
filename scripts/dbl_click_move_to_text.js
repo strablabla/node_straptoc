@@ -38,6 +38,12 @@ function dblclick_to_text(socket, elem, index, addr_chann){
                 return;
             }
 
+            // Inside a book open in the page (PDF, CBZ, DJVU are not in an iframe): the
+            // double-click belongs to the viewer (PDF annotations), not to the text.
+            if ($(e.target).closest('.lazy-pdf-viewer, .lazy-cbz-viewer, .lazy-djvu-viewer, .lazy-epub-viewer').length > 0) {
+                return;
+            }
+
             e.preventDefault();
             e.stopPropagation();
 
