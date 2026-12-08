@@ -984,18 +984,7 @@ function make_epub(li, addr){
 }
 
 
-$('.§§').click(function(){
-
-    var ul = $(this).parent().parent().next()
-    var obj = ul.find('object')
-    var addr = obj.attr('data')
-    var li = ul.find('li')
-    if ( addr.search(/\.epub/ ) != -1){
-
-          make_epub(li, addr)
-
-    }
-
-})
+// The [title §§](file.epub) links are opened by window.openBookLink
+// (views/plugins/extract_folder.html), in the page or in a modal.
 
 </script>

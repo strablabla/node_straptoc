@@ -612,19 +612,7 @@ function make_cbz(li, addr){
     }, 0);
 }
 
-$('.§§').click(function(){
-
-  var ul = $(this).parent().parent().next()
-  var obj = ul.find('object')
-  var addr = obj.attr('data')
-  var li = ul.find('li')
-
-  if (addr && addr.search(/\.cbz$/i) != -1){
-
-      make_cbz(li, addr)
-
-  }
-
-})
+// The [title §§](file.cbz) links are opened by window.openBookLink
+// (views/plugins/extract_folder.html), in the page or in a modal.
 
 </script>

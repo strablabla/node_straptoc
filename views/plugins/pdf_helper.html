@@ -18,6 +18,11 @@ function openPDFViewer(pdfPath, options) {
 
     options = options || {};
 
+    // The page and the modal share the one PDF.js viewer: fold a PDF open in the page first.
+    if (window.closeInlinePDF) {
+        window.closeInlinePDF();
+    }
+
     var modalId = options.modalId || 'pdf-viewer-modal';
     var width = options.width || '95%';
     var height = options.height || '90%';

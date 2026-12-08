@@ -702,48 +702,29 @@ function relative_addr(addr, addr_short){
 
           var div_format = $('<div/>').text(display_name).addClass('embed_pdf')
 
-          // case pdf — opens in PDF.js modal on click, no inline embed
-          if ( elem.search(/\.pdf$/i) != -1 ){
-              div_format.attr('title', 'Open PDF')
-                        .addClass('pdf-link')
-                        .attr('data-pdf-path', full_path)
-                        .on('click', function() {
-                            var $tog = $(this).find('.fold_toggle')
-                            $tog.text($tog.text().trim() === '[+]' ? ' [-]' : ' [+]')
-                            if (window.annotationSystem) {
-                                window.annotationSystem.currentFile = full_path;
-                                window.annotationSystem.fileType = 'pdf';
-                            }
-                            if (window.openPDFViewer) {
-                                window.openPDFViewer(full_path);
-                                setTimeout(function() {
-                                    if (window.socket) window.socket.emit('get_annotations', full_path);
-                                    if (window.setupPDFJSAnnotationHandlers) window.setupPDFJSAnnotationHandlers();
-                                    if (window.reloadPDFAnnotations) {
-                                        setTimeout(function() { window.reloadPDFAnnotations(); }, 500);
-                                    }
-                                }, 1500);
-                            } else {
-                                console.error('PDF.js viewer not available');
-                            }
-                        })
-              div_format.append($('<span/>').addClass('fold_toggle').text(' [+]'))
-              div_format.append(build_reading_status_buttons(full_path))
-              var curr_li = $('<li/>').addClass('fold_li')
-              curr_li.append(div_format)
-              apply_reading_status_class(curr_li, window._reading_statuses[full_path] || null)
-              bind_rs_hover_detection(curr_li)
-              new_ul.append(curr_li)
-              return
-          }
-
           var a_deploy = $('<a/>').text(' [+]')
           var span_tog = $('<span/>').addClass('tog_elem').append(a_deploy)
 
           var obj_html = ''
 
+          // case pdf. The row is built like the other books: whether it opens in the
+          // page or in a modal is decided at the click (book_viewer in config.yaml).
+          // pdf-link + data-pdf-path: double-click flips to the text, annotations.
+          if ( elem.search(/\.pdf$/i) != -1 ){
+              div_format.attr('title', 'Open PDF')
+                        .addClass('pdf-link')
+                        .attr('data-pdf-path', full_path)
+                        .on('click', function(e) {      // a click on the title opens it too
+                            if (e.target === this) { span_tog.trigger('click') }
+                        })
+              a_deploy.addClass('fold_pdf')
+              var viewerId = 'pdf-viewer-' + Date.now() + '-' + Math.floor(Math.random() * 1000)
+              obj_html = '<br><div class="lazy-pdf-container" id="' + viewerId + '" data-pdf-path="' + full_path + '" data-loaded="false" style="width: 100%; margin: 10px 0;">' +
+                        '<div class="lazy-pdf-viewer" style="display: none; width: 100%; height: 85vh;"></div>' +
+                        '</div><br>'
+          }
           // case epub
-          if ( elem.search(/\.epub$/i ) != -1){
+          else if ( elem.search(/\.epub$/i ) != -1){
               a_deploy.addClass('fold_epub')
               var viewerId = 'epub-viewer-' + Date.now() + '-' + Math.floor(Math.random() * 1000)
               obj_html = '<br><div class="lazy-epub-container" id="' + viewerId + '" data-epub-path="' + full_path + '" data-loaded="false" style="width: 100%; margin: 10px 0;">' +
@@ -890,96 +871,305 @@ function relative_addr(addr, addr_short){
           new_ul.append( curr_li.append( divformat_plus.append( div_obj ) ) )
     }
 
+    // ---------- Books: in the page or in a modal (book_viewer in config.yaml) ----------
+    //
+    // 'modal': a book opens over the page, as PDFs always did. 'page': it unfolds
+    // under its title, as EPUBs, DJVUs and CBZs always did. The PDF.js viewer
+    // exists once (fixed ids, one window.PDFViewer), so in the page a single PDF
+    // is open at a time: opening one folds the other. The mode of a row is fixed
+    // at its first opening: a loaded EPUB lives in an iframe that a move to or
+    // from a modal would reload.
+
+    window.BOOK_VIEWER = window.BOOK_VIEWER || 'modal'
+    socket.on('book_viewer_data', function(data){
+        var mode = (typeof data === 'string' ? JSON.parse(data) : data).mode
+        window.BOOK_VIEWER = (mode === 'page') ? 'page' : 'modal'
+    })
+    $(function(){ socket.emit('get_book_viewer') })
+
+    function book_mode(){ return window.BOOK_VIEWER === 'page' ? 'page' : 'modal' }
+
+    // What the PDF modal sets up after opening a PDF, for the inline viewer too.
+    function pdf_annotation_hooks(path){
+        if (window.annotationSystem) {
+            window.annotationSystem.currentFile = path
+            window.annotationSystem.fileType = 'pdf'
+        }
+        setTimeout(function() {
+            if (window.socket) window.socket.emit('get_annotations', path)
+            if (window.setupPDFJSAnnotationHandlers) window.setupPDFJSAnnotationHandlers()
+            if (window.reloadPDFAnnotations) {
+                setTimeout(function() { window.reloadPDFAnnotations() }, 500)
+            }
+        }, 1500)
+    }
+
+    // The PDF open in the page, if any: its .lazy-pdf-container.
+    window._inline_pdf = null
+
+    // Folds the PDF open in the page (same clean-up as closing the PDF modal).
+    // Also called by openPDFViewer: the modal and the page share the one viewer.
+    function close_inline_pdf(){
+        var $c = window._inline_pdf
+        if (!$c) return
+        window._inline_pdf = null
+        if (window.flushPDFLastPage) window.flushPDFLastPage()
+        if (window.PDFViewer) {
+            window.PDFViewer.pdfDoc = null
+            window.PDFViewer.currentPage = 1
+            window.PDFViewer.rendering = false
+        }
+        if (window.annotationSystem && window.annotationSystem.active && window.toggleAnnotationMode) {
+            window.toggleAnnotationMode()
+        }
+        if (window.annotationSystem) {
+            window.annotationSystem.currentFile = null
+            window.annotationSystem.annotationsLoaded = false
+        }
+        $c.find('.lazy-pdf-viewer').empty().hide()
+        $c.data('loaded', 'false')
+        var $row = $c.closest('.embed_pdf')
+        $row.find('.tog_elem a').first().text(' [+]')
+        $c.parent().hide()
+    }
+    window.closeInlinePDF = close_inline_pdf
+
+    function open_inline_pdf($c){
+        if (window._inline_pdf && window._inline_pdf[0] !== $c[0]) close_inline_pdf()
+        var path = $c.data('pdf-path')
+        var $v = $c.find('.lazy-pdf-viewer')
+        var id = $c.attr('id') + '-view'
+        $c.parent().show()
+        $v.attr('id', id).empty().show()
+        window._inline_pdf = $c
+        $c.data('loaded', 'true')
+        if (!window.initPDFViewer) { console.error('PDF.js viewer not available'); return }
+        if (window.annotationSystem) {
+            window.annotationSystem.currentFile = path
+            window.annotationSystem.fileType = 'pdf'
+        }
+        window.initPDFViewer(path, id)
+        pdf_annotation_hooks(path)
+    }
+
+    function open_pdf_modal(path){
+        if (!window.openPDFViewer) { console.error('PDF.js viewer not available'); return }
+        if (window.annotationSystem) {
+            window.annotationSystem.currentFile = path
+            window.annotationSystem.fileType = 'pdf'
+        }
+        window.openPDFViewer(path)
+        pdf_annotation_hooks(path)
+    }
+
+    // One modal per book, made at its first opening and only hidden afterwards
+    // (as [-] hides an unfolded book): the viewer keeps its place and state.
+    function book_backdrop(){
+        var $b = $('#book-modal-backdrop')
+        if ($b.length) return $b
+        return $('<div id="book-modal-backdrop"/>').css({
+            'display': 'none', 'position': 'fixed', 'z-index': '9998', 'left': '0', 'top': '0',
+            'width': '100%', 'height': '100%', 'background-color': 'rgba(0,0,0,0.7)'
+        }).on('click', close_book_modal).appendTo('body')
+    }
+
+    function close_book_modal(){
+        var $m = $('.book-modal:visible')
+        if (!$m.length) return
+        if (window.annotationSystem && window.annotationSystem.active && window.toggleAnnotationMode) {
+            window.toggleAnnotationMode()
+        }
+        $m.hide()
+        $('#book-modal-backdrop').hide()
+    }
+
+    function open_book_modal($tog, $c){
+        var $m = $c.data('book_modal')
+        if (!$m) {
+            $m = $('<div class="book-modal"/>').css({
+                'display': 'none', 'position': 'fixed', 'z-index': '9999', 'left': '50%', 'top': '50%',
+                'transform': 'translate(-50%, -50%)', 'width': '95%', 'height': '90%',
+                'background-color': 'white', 'box-shadow': '0 0 20px rgba(0,0,0,0.5)',
+                'border-radius': '8px', 'overflow': 'auto', 'padding': '10px', 'box-sizing': 'border-box'
+            }).appendTo('body')
+            $m.append($c)                      // not loaded yet: nothing to reload in the move
+            $c.data('book_modal', $m)
+            if ($c.hasClass('lazy-epub-container')) {
+                // the EPUB viewer has its own fixed size: the modal fits it
+                $m.css({ 'width': 'fit-content', 'height': 'auto', 'max-width': '95%', 'max-height': '90%' })
+                $c.css({ 'width': 'auto', 'margin': '0' })
+            }
+        }
+        book_backdrop().show()
+        $m.show()
+        lazy_load_in($m)
+    }
+
+    // Loads the video / book viewers found in $root that are not loaded yet.
+    function lazy_load_in($root){
+        var $videoContainer = $root.find('.lazy-video-container')
+        var $epubContainer = $root.find('.lazy-epub-container')
+        var $djvuContainer = $root.find('.lazy-djvu-container')
+        var $cbzContainer = $root.find('.lazy-cbz-container')
+        var $pdfContainer = $root.find('.lazy-pdf-container')
+
+        // PDF (in the page): one at a time
+        if ($pdfContainer.length > 0) {
+            open_inline_pdf($pdfContainer.first())
+        }
+
+        // Video
+        if ($videoContainer.length > 0) {
+            var isLoaded = $videoContainer.data('loaded')
+            if (!isLoaded || isLoaded === 'false') {
+                var videoPath = $videoContainer.data('video-path')
+                var $viewer = $videoContainer.find('.lazy-video-viewer')
+                var video = $('<video/>').attr('src', videoPath)
+                                         .attr('controls', true)
+                                         .attr('width', '100%')
+                                         .attr('style', 'max-width: 800px;')
+                $viewer.empty().append(video)
+                $viewer.show()
+                $videoContainer.data('loaded', 'true')
+            }
+        }
+
+        // EPUB
+        if ($epubContainer.length > 0) {
+            var isLoaded = $epubContainer.data('loaded')
+            if (!isLoaded || isLoaded === 'false') {
+                var epubPath = $epubContainer.data('epub-path')
+                var $viewer = $epubContainer.find('.lazy-epub-viewer')
+                $viewer.empty().show()
+                if (typeof ePub !== 'undefined' && window.initEpubViewer) {
+                    window.initEpubViewer($viewer[0], epubPath)
+                }
+                $epubContainer.data('loaded', 'true')
+            }
+        }
+
+        // DJVU
+        if ($djvuContainer.length > 0) {
+            var isLoaded = $djvuContainer.data('loaded')
+            if (!isLoaded || isLoaded === 'false') {
+                var djvuPath = $djvuContainer.data('djvu-path')
+                var $viewer = $djvuContainer.find('.lazy-djvu-viewer')
+                var djvu_id = 'djvu-' + Date.now()
+                var djvuDiv = $('<div/>').attr('id', djvu_id)
+                $viewer.empty().append(djvuDiv)
+                $viewer.show()
+
+                if (typeof DjVu !== 'undefined' && DjVu.Viewer) {
+                    var viewer_instance = new DjVu.Viewer()
+                    viewer_instance.render(document.getElementById(djvu_id))
+                    viewer_instance.loadDocumentByUrl(djvuPath)
+                }
+
+                $djvuContainer.data('loaded', 'true')
+            }
+        }
+
+        // CBZ
+        if ($cbzContainer.length > 0) {
+            var isLoaded = $cbzContainer.data('loaded')
+            if (!isLoaded || isLoaded === 'false') {
+                var cbzPath = $cbzContainer.data('cbz-path')
+                var $viewer = $cbzContainer.find('.lazy-cbz-viewer')
+                $viewer.empty().show()
+                if (window.initCbzViewer) {
+                    window.initCbzViewer($viewer[0], cbzPath)
+                }
+                $cbzContainer.data('loaded', 'true')
+            }
+        }
+    }
+
+    // [title §§](file) links (lib/straptoc.js, $pdf lists): the same opening as the
+    // !fold rows. $link is the link built by straptoc.js; at its first opening, the
+    // <object> it was given (EPUB, DJVU, CBZ: in the <ul> after it) or nothing (PDF)
+    // makes way for the same lazy container as in a !fold row. Returns false when
+    // the file is not a book (the caller then does what it did before).
+    window.openBookLink = function($link){
+        var path = $link.data('book_path')
+        if (!path) {
+            path = $link.attr('data-pdf-path') || $link.next('ul').find('object').attr('data')
+            if (!path) return false
+        }
+        var $c = $link.data('book_container')
+        if (!$c) {
+            var kind = /\.pdf$/i.test(path) ? 'pdf' : /\.epub$/i.test(path) ? 'epub' :
+                       /\.djvu$/i.test(path) ? 'djvu' : /\.cbz$/i.test(path) ? 'cbz' : null
+            if (!kind) return false
+            var $ul = $link.next('ul')
+            if (!$ul.length) $ul = $('<ul/>').hide().insertAfter($link)
+            var id = kind + '-viewer-' + Date.now() + '-' + Math.floor(Math.random() * 1000)
+            $c = $('<div/>').addClass('lazy-' + kind + '-container').attr('id', id)
+                            .attr('data-' + kind + '-path', path).css({ 'width': '100%', 'margin': '10px 0' })
+                            .append($('<div/>').addClass('lazy-' + kind + '-viewer')
+                                    .css(kind === 'pdf' ? { 'display': 'none', 'width': '100%', 'height': '85vh' }
+                                                        : { 'display': 'none' }))
+            $ul.empty().append($('<li/>').append($c))     // the <object> makes way for the viewer
+            $link.data('book_path', path).data('book_container', $c).data('book_mode', book_mode())
+        }
+        if ($link.data('book_mode') === 'modal') {
+            if ($c.hasClass('lazy-pdf-container')) open_pdf_modal(path)
+            else open_book_modal(null, $c)
+            return true
+        }
+        var $list = $c.closest('ul')
+        var isPdf = $c.hasClass('lazy-pdf-container')
+        var open = isPdf ? (window._inline_pdf && window._inline_pdf[0] === $c[0]) : $list.is(':visible')
+        if (open) {
+            if (isPdf) close_inline_pdf()
+            $list.hide()
+        } else {
+            $list.show()
+            lazy_load_in($list)
+        }
+        return true
+    }
+
     function toggle_elem(){
 
         /*
         Code for closing, opening the pdfs, videos, epubs, djvus and cbzs.
-        Lazy loading: content is loaded when user clicks [+] to open
+        Lazy loading: content is loaded when user clicks [+] to open.
+        Books open in the page or in a modal (book_mode()); videos in the page.
         */
 
         $('.tog_elem').off('click').on('click', function(){
 
-                var taga = $(this).find('a')
+                var $tog = $(this)
+                var taga = $tog.find('a')
                 // First next sibling that is NOT our reading-status-buttons wrapper.
                 // The wrapper now sits between .tog_elem and the lazy container.
-                var $wrapper = $(this).nextAll().not('.reading-status-buttons').first()
-                var $videoContainer = $wrapper.find('.lazy-video-container')
-                var $epubContainer = $wrapper.find('.lazy-epub-container')
-                var $djvuContainer = $wrapper.find('.lazy-djvu-container')
-                var $cbzContainer = $wrapper.find('.lazy-cbz-container')
+                var $wrapper = $tog.nextAll().not('.reading-status-buttons').first()
+                // A book row, with the mode it was first opened in (kept: see above)
+                var $book = $tog.data('book_container') ||
+                            $wrapper.find('.lazy-pdf-container, .lazy-epub-container, .lazy-djvu-container, .lazy-cbz-container').first()
+                if ($book.length) {
+                    $tog.data('book_container', $book)
+                    if (!$tog.data('book_mode')) $tog.data('book_mode', book_mode())
+                }
+
+                if ($book.length && $tog.data('book_mode') === 'modal') {
+                    if ($book.hasClass('lazy-pdf-container')) {
+                        open_pdf_modal($book.data('pdf-path'))
+                    } else {
+                        open_book_modal($tog, $book)
+                    }
+                    return
+                }
 
                 if (taga.text() == ' [-]'){
                     taga.text(' [+]')
+                    if ($book.length && $book.hasClass('lazy-pdf-container')) close_inline_pdf()
                     $wrapper.hide()
 
                 } else {
                     taga.text(' [-]')
                     $wrapper.show()
-
-                    // Lazy load Video
-                    if ($videoContainer.length > 0) {
-                        var isLoaded = $videoContainer.data('loaded')
-                        if (!isLoaded || isLoaded === 'false') {
-                            var videoPath = $videoContainer.data('video-path')
-                            var $viewer = $videoContainer.find('.lazy-video-viewer')
-                            var video = $('<video/>').attr('src', videoPath)
-                                                     .attr('controls', true)
-                                                     .attr('width', '100%')
-                                                     .attr('style', 'max-width: 800px;')
-                            $viewer.empty().append(video)
-                            $viewer.show()
-                            $videoContainer.data('loaded', 'true')
-                        }
-                    }
-
-                    // Lazy load EPUB
-                    if ($epubContainer.length > 0) {
-                        var isLoaded = $epubContainer.data('loaded')
-                        if (!isLoaded || isLoaded === 'false') {
-                            var epubPath = $epubContainer.data('epub-path')
-                            var $viewer = $epubContainer.find('.lazy-epub-viewer')
-                            $viewer.empty().show()
-                            if (typeof ePub !== 'undefined' && window.initEpubViewer) {
-                                window.initEpubViewer($viewer[0], epubPath)
-                            }
-                            $epubContainer.data('loaded', 'true')
-                        }
-                    }
-
-                    // Lazy load DJVU
-                    if ($djvuContainer.length > 0) {
-                        var isLoaded = $djvuContainer.data('loaded')
-                        if (!isLoaded || isLoaded === 'false') {
-                            var djvuPath = $djvuContainer.data('djvu-path')
-                            var $viewer = $djvuContainer.find('.lazy-djvu-viewer')
-                            var djvu_id = 'djvu-' + Date.now()
-                            var djvuDiv = $('<div/>').attr('id', djvu_id)
-                            $viewer.empty().append(djvuDiv)
-                            $viewer.show()
-
-                            if (typeof DjVu !== 'undefined' && DjVu.Viewer) {
-                                var viewer_instance = new DjVu.Viewer()
-                                viewer_instance.render(document.getElementById(djvu_id))
-                                viewer_instance.loadDocumentByUrl(djvuPath)
-                            }
-
-                            $djvuContainer.data('loaded', 'true')
-                        }
-                    }
-
-                    // Lazy load CBZ
-                    if ($cbzContainer.length > 0) {
-                        var isLoaded = $cbzContainer.data('loaded')
-                        if (!isLoaded || isLoaded === 'false') {
-                            var cbzPath = $cbzContainer.data('cbz-path')
-                            var $viewer = $cbzContainer.find('.lazy-cbz-viewer')
-                            $viewer.empty().show()
-                            if (window.initCbzViewer) {
-                                window.initCbzViewer($viewer[0], cbzPath)
-                            }
-                            $cbzContainer.data('loaded', 'true')
-                        }
-                    }
+                    lazy_load_in($wrapper)
                 }
             })
     }
