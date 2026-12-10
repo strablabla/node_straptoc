@@ -36,7 +36,7 @@
     "mark.js": "^8.11.1"
   },
   "overrides": {
-    "ws": "^8.21.3",
+    "ws": "^8.23.2",
     "engine.io": "^6.6.10",
     "socket.io-adapter": "^2.5.8",
     "socket.io-parser": "^4.2.7"
