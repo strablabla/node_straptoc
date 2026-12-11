@@ -53,8 +53,10 @@ function importFromBuffer(buffer){
     var imported = []
     entries.forEach(function(entry){
         if (entry.isDirectory) return
-        var entryPath = entry.entryName
-        // only allow files in views/md/ or static/
+        // only allow files in views/md/ or static/; normalized first, as a
+        // name like static/../../.bashrc starts with static/ but lands outside
+        var entryPath = path.posix.normalize(entry.entryName.replace(/\\/g, '/'))
+        if (path.posix.isAbsolute(entryPath) || entryPath.split('/').indexOf('..') !== -1) return
         if (entryPath.startsWith('views/md/') || entryPath.startsWith('static/')){
             var targetDir = path.dirname(entryPath)
             if (!fs.existsSync(targetDir)) fs.mkdirSync(targetDir, { recursive: true })
