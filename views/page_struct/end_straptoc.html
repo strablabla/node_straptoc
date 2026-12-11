@@ -27,6 +27,18 @@ if (Object.keys(straptoc_aliases).length > 0){
         return '](' + url.replace(/ /g, '%20') + title + ')';
     });
 })();
+
+// A '+++ root' line is a path, not text: its underscores are not emphasis. With
+// one in the root (+++ /zic/Dark_is_the_night), marked opened an <em> there and
+// closed it on an underscore of a link below, which then stayed plain text and
+// was dropped from its $vid / $pdf list. Escape them (\_ renders as _).
+(function(){
+    var xmpEl = document.getElementsByTagName('xmp')[0];
+    if (!xmpEl) return;
+    xmpEl.textContent = xmpEl.textContent.replace(/^([ \t]*\+\+\+.*)$/gm, function(line){
+        return line.replace(/\\?_/g, '\\_');
+    });
+})();
 </script>
 <script src="v/0.2/strapdown.js" ></script>
 <script> maketoc() </script>
