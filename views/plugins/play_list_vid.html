@@ -643,8 +643,10 @@ var list_icons = []
 var numsel = 0
 
 // action when clicking on a green video name (single video)
+// The handlers below are delegated: the videos of a !fold folder
+// (extract_folder.html) only come into the page after this script has run.
 
-$("li").click( function(e){
+$(document).on('click', 'li', function(e){
     // Only process if playlist is visible
     if (!$('#vid_play_list').is(':visible')){
         return
@@ -679,7 +681,7 @@ $("li").click( function(e){
 
 // select videos by group
 
-$("li").dblclick( function(e){
+$(document).on('dblclick', 'li', function(e){
     // Only process if playlist is visible - don't interfere with double-click to text mode
     if (!$('#vid_play_list').is(':visible')){
         return  // Let dblclick_to_text handler work
@@ -723,7 +725,7 @@ $("li").dblclick( function(e){
   })
 
 // Select all lazy videos by clicking on the parent container (list name)
-$("li").click( function(e){
+$(document).on('click', 'li', function(e){
     // Only process if playlist is visible
     if (!$('#vid_play_list').is(':visible')){
         return
@@ -824,7 +826,8 @@ function unfold_parents($elem){
         if (!$ul.is(':visible')) {
             $ul.show()
             // Update the [+] toggle indicator to [-]
-            $ul.prev('a').find('span.\\:\\:').text(' [-]')
+            // (not always right before: an offline-copy button can sit in between)
+            $ul.prevAll('a').first().find('span.\\:\\:').text(' [-]')
         }
     })
 }

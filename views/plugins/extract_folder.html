@@ -437,7 +437,9 @@ socket.on('folder_scan', function(strap_addr){
         dir_li.attr('data-subfolder-abs', dir_addr_abs)
 
         // Title with [+] toggle
-        var title_span = $('<span/>').text(dir_name + ' ')
+        // The name as a group label: with the playlist open, a click on it adds
+        // the folder's videos (play_list_vid.html), as for a $vid list
+        var title_span = $('<span/>').append($('<span/>').addClass('vid-group-label').text(dir_name)).append(' ')
         var toggle_a = $('<a/>').append($('<span/>').addClass('funf-scan').text('[+]'))
         title_span.append(toggle_a)
         dir_li.append(title_span)
@@ -471,6 +473,7 @@ socket.on('folder_scan', function(strap_addr){
             sorted_files.forEach(function(elem){
                 make_li_video(web_path, elem, container_ul)
             })
+            container_ul.addClass('vid-lazy-list')     // a group of videos, for the playlist
         }
     }
 
@@ -483,6 +486,12 @@ socket.on('folder_scan', function(strap_addr){
         var wasHidden = oldParent.length > 0 && oldParent[0].style.display === 'none'
         oldParent.replaceWith(container_ul)
         if (wasHidden) container_ul.hide()
+        // The title the !fold sits under, as a group label (see vid-group-label above)
+        if (container_ul.hasClass('vid-lazy-list')) {
+            container_ul.parent('li').contents().filter(function(){
+                return this.nodeType === 3 && $.trim(this.nodeValue) !== ''
+            }).wrap('<span class="vid-group-label"/>')
+        }
     }
 
     // Register this as a surfacing root only for top-level !fold blocks (not
@@ -851,24 +860,34 @@ function relative_addr(addr, addr_short){
           /*
           List of video files with lazy loading.
           Full address is addr + '/' + elem
+          Same markup as a $vid list (lib/straptoc.js), so that what works on
+          those works here too: the [+] toggle (delegated in straptoc.js), a
+          click on the title adding the video to the playlist
+          (play_list_vid.html), the offline copies (offline.html).
           */
           var full_path = addr + '/' + elem
 
           var video_name = elem.replace(MEDIA_EXT, '')
 
-          var div_format = $('<div/>').text(video_name).addClass('embed_video')
-          var a_deploy = $('<a/>').text(' [+]')
-          var span_tog = $('<span/>').addClass('tog_elem tog_video').append(a_deploy)
+          var a_deploy = $('<a href="javascript:void(0)"/>').text(' [+]').addClass('vid-lazy-toggle')
+          var div_format = $('<div/>').text(video_name).addClass('embed_video vid-lazy-title')
+                                      .append($('<span/>').addClass('tog_elem_vid').append(a_deploy))
 
           var viewerId = 'video-viewer-' + Date.now() + '-' + Math.floor(Math.random() * 1000)
-          var video_container = '<br><div class="lazy-video-container" id="' + viewerId + '" data-video-path="' + full_path + '" data-loaded="false" style="width: 100%; margin: 10px 0;">' +
-                    '<div class="lazy-video-viewer" style="display: none;"></div>' +
-                    '</div><br>'
+          var video = $('<video/>').attr('data-src', full_path)
+                                   .attr('controls', true)
+                                   .css({'width': '100%', 'max-width': '800px'})
+          var video_container = $('<div/>').addClass('vid-lazy-container')
+              .attr('id', viewerId)
+              .attr('data-video-path', full_path)
+              .attr('data-loaded', 'false')
+              .css({'width': '100%', 'margin': '10px 0', 'display': 'none'})
+              .append($('<div/>').addClass('vid-lazy-viewer').append(video))
 
-          var divformat_plus = div_format.append(span_tog)
-          var div_obj = $('<div/>').html(video_container).hide()
-          var curr_li = $('<li/>').addClass('fold_li fold_video')
-          new_ul.append( curr_li.append( divformat_plus.append( div_obj ) ) )
+          var inner_ul = $('<ul/>').addClass('strapvid')
+                                   .append($('<li/>').append($('<div/>').append(video_container))).hide()
+          var curr_li = $('<li/>').addClass('fold_li fold_video vid-lazy-item')
+          new_ul.append( curr_li.append(div_format).append(inner_ul) )
     }
 
     // ---------- Books: in the page or in a modal (book_viewer in config.yaml) ----------
@@ -1005,9 +1024,8 @@ function relative_addr(addr, addr_short){
         lazy_load_in($m)
     }
 
-    // Loads the video / book viewers found in $root that are not loaded yet.
+    // Loads the book viewers found in $root that are not loaded yet.
     function lazy_load_in($root){
-        var $videoContainer = $root.find('.lazy-video-container')
         var $epubContainer = $root.find('.lazy-epub-container')
         var $djvuContainer = $root.find('.lazy-djvu-container')
         var $cbzContainer = $root.find('.lazy-cbz-container')
@@ -1016,22 +1034,6 @@ function relative_addr(addr, addr_short){
         // PDF (in the page): one at a time
         if ($pdfContainer.length > 0) {
             open_inline_pdf($pdfContainer.first())
-        }
-
-        // Video
-        if ($videoContainer.length > 0) {
-            var isLoaded = $videoContainer.data('loaded')
-            if (!isLoaded || isLoaded === 'false') {
-                var videoPath = $videoContainer.data('video-path')
-                var $viewer = $videoContainer.find('.lazy-video-viewer')
-                var video = $('<video/>').attr('src', videoPath)
-                                         .attr('controls', true)
-                                         .attr('width', '100%')
-                                         .attr('style', 'max-width: 800px;')
-                $viewer.empty().append(video)
-                $viewer.show()
-                $videoContainer.data('loaded', 'true')
-            }
         }
 
         // EPUB

@@ -531,6 +531,7 @@ In your markdown, write a list item with `!fold` followed by a folder path:
 
 - **Files** directly in the folder are displayed with their appropriate viewers (books — PDFs, EPUBs, DJVUs, CBZs — open with `[+]` or a click on their title, gallery for images, player for videos)
 - **Books open in a window over the page, or in the page** under their title, for all four formats alike, and the same for the `[title §§](file)` links (`$pdf` lists): `book_viewer: modal` (default) or `book_viewer: page` in `config.yaml`, also set in the configuration editor (Pages tab). In the page, a single PDF is open at a time: opening one folds the other (the PDF.js viewer exists once). A book keeps the way it was first opened until the page is reloaded.
+- **Videos and songs go to the playlist** as in a `$vid` list: with the playlist open, a click on a title adds that file, a click on the folder's name adds all the files of the folder
 - **Subfolders** appear as expandable items with `[+]`/`[-]` toggles
 - **Recursive**: clicking `[+]` on a subfolder lazily loads its content, which can itself contain files and further subfolders — works at any depth
 - All content is **lazy-loaded**: files and subfolders are only fetched from the server when the user expands them
