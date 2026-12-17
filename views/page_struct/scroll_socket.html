@@ -46,7 +46,7 @@ function init_dblclick_handlers() {
     if (addr_chann) {
         console.log('[scroll_socket] Initializing dblclick handlers with addr_chann:', addr_chann)
         Object.entries(dic_modes_switch).forEach(([elem, i]) =>
-            dblclick_to_text(socket, $(elem), i, addr_chann)
+            dblclick_to_text(socket, $(elem), i, addr_chann, elem)
         )
 
         // PDF links: double-click flips to text mode like a sentence (single

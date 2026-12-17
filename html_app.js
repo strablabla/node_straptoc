@@ -439,7 +439,7 @@ io.sockets.on('connection', function (socket) {
           init.aliases(io)
       })
       socket.on('ask_pages_data',function(){
-          init.pages_data(io)
+          init.pages_data(io, socket)
       })
 
       socket.on('reminders_config_changed_internal', function(data) {

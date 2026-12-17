@@ -331,6 +331,7 @@ $(document).keydown(function(e) {
     if (e.ctrlKey && e.shiftKey && e.keyCode === 68) {
         e.preventDefault();
         $('#debug_editor_modal').fadeToggle(200);
+        scheduleDebugRender();  // opening: show what came while it was closed
     }
 
     // Escape to close
@@ -349,6 +350,29 @@ $('.debug-tab-button').click(function() {
     $('.debug-tab-content').removeClass('active');
     $('#debug-tab-' + targetTab).addClass('active');
 });
+
+// ========== RENDERING ==========
+// The messages are kept in arrays and drawn only while the panel is open,
+// at most once per frame: drawn at each message, a long history made every
+// log (hundreds when a page switches to text mode) cost a full redraw.
+
+var debugDirty = { console: true, terminal: true };
+var debugFrame = null;
+
+function debugPanelOpen() {
+    return $('#debug_editor_modal').is(':visible');
+}
+
+function scheduleDebugRender(kind) {
+    if (kind) debugDirty[kind] = true;
+    if (debugFrame || !debugPanelOpen()) return;
+    debugFrame = requestAnimationFrame(function() {
+        debugFrame = null;
+        if (!debugPanelOpen()) return;
+        if (debugDirty.console) { debugDirty.console = false; renderConsole(); }
+        if (debugDirty.terminal) { debugDirty.terminal = false; renderTerminal(); }
+    });
+}
 
 // ========== CONSOLE TAB FUNCTIONS ==========
 
@@ -416,7 +440,7 @@ function addConsoleMessage(level, args) {
         consoleMessages.shift();
     }
 
-    renderConsole();
+    scheduleDebugRender('console');
 }
 
 // Render console output
@@ -452,7 +476,7 @@ function renderConsole() {
 // Clear console
 $('#console_clear_btn').click(function() {
     consoleMessages = [];
-    renderConsole();
+    scheduleDebugRender('console');
 });
 
 // Toggle filter buttons
@@ -460,7 +484,7 @@ $('.console-filter-btn').click(function() {
     var level = $(this).attr('data-level');
     $(this).toggleClass('active');
     consoleFilters[level] = $(this).hasClass('active');
-    renderConsole();
+    scheduleDebugRender('console');
 });
 
 // Initialize console interception
@@ -475,7 +499,7 @@ var terminalMessages = [];
 if (typeof socket !== 'undefined') {
     socket.on('terminal_history', function(lines) {
         terminalMessages = lines.slice();
-        renderTerminal();
+        scheduleDebugRender('terminal');
     });
     socket.on('terminal_output', function(data) {
         addTerminalMessage(data);
@@ -491,7 +515,7 @@ function addTerminalMessage(message) {
         terminalMessages.shift();
     }
 
-    renderTerminal();
+    scheduleDebugRender('terminal');
 }
 
 // Render terminal output
@@ -506,7 +530,7 @@ function renderTerminal() {
 // Clear terminal
 $('#terminal_clear_btn').click(function() {
     terminalMessages = [];
-    renderTerminal();
+    scheduleDebugRender('terminal');
 });
 
 console.log('Debug Editor loaded - Press Ctrl+Shift+D to open');

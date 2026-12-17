@@ -11,11 +11,18 @@ var text_blocked = -1
 //     alert('text_blocked is ' + text_blocked)
 // })
 
-function dblclick_to_text(socket, elem, index, addr_chann){
+function dblclick_to_text(socket, elem, index, addr_chann, key){
 
       /*
       Go to text
+
+      Called again at each pages_data received (any tab loading a page): the
+      handler of this key (selector) is removed before it is set again, else
+      a double-click ran pattern_and_flip once per call since the page loaded.
+      Each key keeps its own handler, as before (a .date is also an h3).
       */
+
+      var ns = 'dblclick.totext_' + String(key || 'default').replace(/[^A-Za-z0-9]/g, '_');
 
       console.log('[dblclick_to_text] Initializing double-click listener', {
           elem_selector: elem.selector,
@@ -24,7 +31,7 @@ function dblclick_to_text(socket, elem, index, addr_chann){
           elem_count: elem.length
       });
 
-      elem.dblclick(function(e){  // when clicking right go back to html
+      elem.off(ns).on(ns, function(e){  // when clicking right go back to html
             console.log('[dblclick_to_text] Double-click event triggered', {
                 target: e.target,
                 text_blocked: text_blocked,
