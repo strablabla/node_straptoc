@@ -36,6 +36,12 @@
     var stored_curr_txt = null;
     var pages_data_received = false;
     var globals_updated_received = false;
+    // pages_data can come again (pages created or changed, socket reconnected):
+    // the channel listeners, the join (the server then reads the file and sends
+    // it with its line) and the editor are made once, else each came again
+    // (several editors, one Submit sending the text several times)
+    var channel_listeners_set = false;
+    var joined = false;
 
     // Wait for socket to be fully connected before sending events
     socket.on('connect', function() {
@@ -98,7 +104,8 @@
         // If no stored_curr_txt, only wait for pages_data
         var ready = pages_data_received && (!stored_curr_txt || globals_updated_received);
 
-        if (ready) {
+        if (ready && !joined) {
+            joined = true;
             console.log('[text.html] Ready to join! Emitting join event');
             socket.emit('join', 'This is a message from client textarea !!' );
 
@@ -130,9 +137,8 @@
             console.log('[text.html] Pages data loaded successfully');
             console.log('[text.html] dchandir is now:', dchandir);
 
-            // NOW create the channel listeners AFTER dchandir is populated
-            console.log('[text.html] Creating channel listeners for:', Object.keys(dchandir));
-            Object.entries(dchandir).forEach(([elem,k]) => {
+            // NOW create the channel listeners AFTER dchandir is populated (once)
+            if (!channel_listeners_set) Object.entries(dchandir).forEach(([elem,k]) => {
                 console.log('[text.html] Setting up listener for channel:', elem, '→', k);
                 socket.on(elem, function(message) {
                     console.log('[text.html] Received message on channel', elem, 'length:', message.length);
@@ -142,7 +148,7 @@
                     name_origin_page(new_loc)
                 })
             });
-            console.log('[text.html] All channel listeners created');
+            channel_listeners_set = true;
 
             // Mark that pages_data has been received
             pages_data_received = true;
@@ -199,6 +205,7 @@
 
             //-------------------------- CodeMirror
 
+            if (editor) return;               // made once (see joined above)
             editor = CodeMirror.fromTextArea(document.getElementById("comment"), {
                   lineNumbers: true,
                   mode: 'markdown'
